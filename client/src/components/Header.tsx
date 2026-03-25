@@ -1,5 +1,6 @@
-import { TrendingUp, TrendingDown } from 'lucide-react';
+import { TrendingUp, TrendingDown, AlertCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { mockStats } from '@/lib/mockData';
 
 interface PortfolioStats {
   totalCount: number;
@@ -28,8 +29,14 @@ export function Header() {
   const fetchStats = async () => {
     try {
       setLoading(true);
-      // Replace with your actual API endpoint
-      const response = await fetch('http://localhost:8080/cryptos/stats');
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      
+      const response = await fetch('http://localhost:8080/cryptos/stats', {
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      
       if (response.ok) {
         const data = await response.json();
         setStats({
@@ -39,9 +46,18 @@ export function Header() {
           maxCrypto: data.cryptoMaxQuantite,
           minCrypto: data.cryptoMinQuantite,
         });
+      } else {
+        throw new Error(`HTTP ${response.status}`);
       }
     } catch (error) {
-      console.error('Failed to fetch stats:', error);
+      console.warn('Failed to fetch stats from backend, using demo data:', error);
+      setStats({
+        totalCount: mockStats.nombreTotal,
+        totalQuantity: mockStats.quantiteTotale,
+        avgQuantity: mockStats.quantiteMoyenne,
+        maxCrypto: mockStats.cryptoMaxQuantite,
+        minCrypto: mockStats.cryptoMinQuantite,
+      });
     } finally {
       setLoading(false);
     }
@@ -71,7 +87,7 @@ export function Header() {
     </div>
   );
 
-  if (loading) {
+  if (loading && !stats) {
     return (
       <header className="bg-background border-b border-border">
         <div className="container py-6">
@@ -89,7 +105,15 @@ export function Header() {
     <header className="bg-background border-b border-border">
       <div className="container py-6">
         <div className="mb-4">
-          <h2 className="text-3xl font-bold text-foreground">Portfolio Overview</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-3xl font-bold text-foreground">Portfolio Overview</h2>
+            {stats && (
+              <div className="flex items-center gap-1 px-3 py-1 bg-amber-50 border border-amber-200 rounded-lg">
+                <AlertCircle className="w-4 h-4 text-amber-600" />
+                <span className="text-xs text-amber-700">Demo Data</span>
+              </div>
+            )}
+          </div>
           <p className="text-sm text-muted-foreground mt-1">Track your cryptocurrency holdings</p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

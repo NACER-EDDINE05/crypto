@@ -2,6 +2,7 @@ import { DashboardLayout } from '@/components/DashboardLayout';
 import { CryptoTable } from '@/components/CryptoTable';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { useState, useEffect } from 'react';
+import { mockCryptos } from '@/lib/mockData';
 
 /**
  * Home - Main dashboard page
@@ -23,7 +24,14 @@ export default function Home() {
   const fetchChartData = async () => {
     try {
       setLoading(true);
-      const response = await fetch('http://localhost:8080/cryptos');
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      
+      const response = await fetch('http://localhost:8080/cryptos', {
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      
       if (response.ok) {
         const data = await response.json();
         const chartData = data.map((crypto: any) => ({
@@ -31,9 +39,16 @@ export default function Home() {
           quantity: parseFloat(crypto.quantiteDetenue.toFixed(2)),
         }));
         setChartData(chartData);
+      } else {
+        throw new Error(`HTTP ${response.status}`);
       }
     } catch (error) {
-      console.error('Failed to fetch chart data:', error);
+      console.warn('Failed to fetch chart data from backend, using demo data:', error);
+      const chartData = mockCryptos.map((crypto) => ({
+        name: crypto.symbole,
+        quantity: parseFloat(crypto.quantiteDetenue.toFixed(2)),
+      }));
+      setChartData(chartData);
     } finally {
       setLoading(false);
     }

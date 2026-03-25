@@ -1,11 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Edit2, Trash2, Plus } from 'lucide-react';
+import { Edit2, Trash2, Plus, AlertCircle } from 'lucide-react';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { SearchFilter, FilterOptions } from './SearchFilter';
 import { ExportButton } from './ExportButton';
+import { mockCryptos } from '@/lib/mockData';
 
 interface Crypto {
   id: number;
@@ -43,14 +44,23 @@ export function CryptoTable() {
   const fetchCryptos = async () => {
     try {
       setLoading(true);
-      // Replace with your actual API endpoint
-      const response = await fetch('http://localhost:8080/cryptos');
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      
+      const response = await fetch('http://localhost:8080/cryptos', {
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      
       if (response.ok) {
         const data = await response.json();
         setCryptos(data);
+      } else {
+        throw new Error(`HTTP ${response.status}`);
       }
     } catch (error) {
-      console.error('Failed to fetch cryptos:', error);
+      console.warn('Failed to fetch cryptos from backend, using demo data:', error);
+      setCryptos(mockCryptos);
     } finally {
       setLoading(false);
     }
@@ -100,6 +110,9 @@ export function CryptoTable() {
     if (!formData.nom || !formData.symbole || !formData.quantiteDetenue) return;
 
     try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      
       const response = await fetch('http://localhost:8080/cryptos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -108,15 +121,28 @@ export function CryptoTable() {
           symbole: formData.symbole.toUpperCase(),
           quantiteDetenue: parseFloat(formData.quantiteDetenue),
         }),
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
 
       if (response.ok) {
         setFormData({ nom: '', symbole: '', quantiteDetenue: '' });
         setShowAddDialog(false);
         fetchCryptos();
+      } else {
+        throw new Error(`HTTP ${response.status}`);
       }
     } catch (error) {
-      console.error('Failed to add crypto:', error);
+      console.warn('Backend unavailable, adding to demo data:', error);
+      const newCrypto = {
+        id: Math.max(...cryptos.map(c => c.id), 0) + 1,
+        nom: formData.nom,
+        symbole: formData.symbole.toUpperCase(),
+        quantiteDetenue: parseFloat(formData.quantiteDetenue),
+      };
+      setCryptos([...cryptos, newCrypto]);
+      setFormData({ nom: '', symbole: '', quantiteDetenue: '' });
+      setShowAddDialog(false);
     }
   };
 
@@ -124,15 +150,23 @@ export function CryptoTable() {
     if (!confirm('Are you sure you want to delete this cryptocurrency?')) return;
 
     try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      
       const response = await fetch(`http://localhost:8080/cryptos/${id}`, {
         method: 'DELETE',
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
 
       if (response.ok) {
         fetchCryptos();
+      } else {
+        throw new Error(`HTTP ${response.status}`);
       }
     } catch (error) {
-      console.error('Failed to delete crypto:', error);
+      console.warn('Backend unavailable, deleting from demo data:', error);
+      setCryptos(cryptos.filter(c => c.id !== id));
     }
   };
 
@@ -153,7 +187,15 @@ export function CryptoTable() {
       {/* Header */}
       <div className="p-6 border-b border-border space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold text-foreground">Your Holdings</h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-lg font-bold text-foreground">Your Holdings</h3>
+            {cryptos.length > 0 && cryptos[0].id <= 5 && (
+              <div className="flex items-center gap-1 px-2 py-1 bg-amber-50 border border-amber-200 rounded">
+                <AlertCircle className="w-3 h-3 text-amber-600" />
+                <span className="text-xs text-amber-700">Demo</span>
+              </div>
+            )}
+          </div>
           <div className="flex gap-2">
             <ExportButton data={filteredCryptos} />
             <Button
